@@ -14,12 +14,12 @@ Use this with the repo-specific conventions and `citius-go-conventions`.
 |---|---|
 | `citius-core` | Vocabulary, bounded contexts, ports, domain wrappers and application services. |
 | `citius-server` | Composition, gRPC handlers, provider adapters and nested `vault-storage`. |
-| `citius-go-sdk` | Consumer ports, shared vocabulary, options and embedded-mode separation; not a domain repository layer. |
+| `citius-go-sdk` | Consumer ports, shared vocabulary and options; remote clients only, not a domain repository layer. |
 | `ossl-go` | Provider-side dependency boundary and explicit lifetimes; not the server architecture or its error model. |
 
-Read current code and lint config first, then current design decisions.
-The Boundary examples and older CaaS plans explain intent, not current paths or guarantees.
-Evidence paths in the references are relative to the Citius workspace root.
+Read current code and lint config first, then `citius-plans/GOLDEN_RULES.md` and `citius-plans/DESIGN_GOALS.md`.
+Boundary examples and older plans explain intent, not current paths or guarantees.
+Evidence paths in the references are relative to the Citius workspace root and taken from each default branch.
 Re-check them against the change's working tree before using them in a review.
 
 ## Layout
@@ -28,12 +28,13 @@ Re-check them against the change's working tree before using them in a review.
 |---|---|---|
 | `citius-core/` root; `errors/` | Vocabulary; domain error leaf. | Their explicit depguard allowlists. |
 | Core `key/`, `policy/`, `provider/`, `template/`, `crypto/` | Single bounded contexts and contracts. | Vocabulary and declared external types; no sibling context imports. |
-| Core `service/` | Cross-context use cases. | Domain ports, not server adapters. |
+| Core `service/`, `service/key/`, `service/crypto/` | Cross-context use cases. | Domain ports, not server adapters. |
 | Core `proto/store/` → `store/` | Canonical persistence messages. | Generated protobuf runtime. |
 | Server `internal/grpc/` | Per-service transport and resource authorization. | Narrow core factories and contract messages. |
 | Server `internal/cmd/server/`, `internal/app/` | Deployment composition and startup checks. | Ports and concrete adapters. |
 | Server `vault-storage/`, `internal/provider/` | Storage and crypto adapters. | Core contracts, backend libraries. |
-| SDK `client/`; separate `embedded/` module | Remote clients; opt-in direct-call mode. | Published contracts; server only in embedded mode. |
+| Server `embed/` | In-process embedded mode over the same wiring. | Server wiring. |
+| SDK `client/` | Remote clients. | `citius-api-go` only; never the server. |
 | `ossl-go/ossl/` | OpenSSL/cgo handles. | OpenSSL and Go standard library. |
 
 ## Before you change code
@@ -68,17 +69,17 @@ Re-check them against the change's working tree before using them in a review.
 
 ## Before you commit
 
-Run from the affected module root; these targets exist, but full gate results remain unconfirmed.
+Run from the affected module root. Gates differ per repo; check `make help` and the CI workflow on main before relying on this table.
 
-| Repo | Verified local gate | Source |
+| Repo | Local gate | Source |
 |---|---|---|
-| Core | `make ci BASE=origin/main` | `citius-core/Makefile:51`; `citius-core/.github/workflows/ci.yml:43`. |
-| Server | `make ci BASE=origin/main` | `citius-server/Makefile:83`; `citius-server/.github/workflows/ci.yml:74`. |
-| SDK | `make ci` | `citius-go-sdk/Makefile:62`; covers `client/`, not the embedded submodule. |
-| OpenSSL wrapper | `./scripts/ci.sh` | `ossl-go/scripts/ci.sh:113`; reports optional infrastructure separately. |
+| Core | No Makefile: run the CI steps (build, vet, race tests, golangci-lint at the pinned version). | `citius-core/.github/workflows/ci.yml`. |
+| Server | `make ci` (lint, race tests, smoke); `make hooks` installs the pre-push hook that runs it. | `citius-server/Makefile` (targets `ci`, `hooks`); `citius-server/.githooks/pre-push`; `citius-server/.github/workflows/ci.yml`. |
+| SDK | No `ci` target: lint and race-test `./client/...` as CI does. | `citius-go-sdk/.github/workflows/merge-gate.yml`; `citius-go-sdk/Makefile`. |
+| OpenSSL wrapper | `./scripts/ci.sh` | `ossl-go/scripts/ci.sh`; reports optional infrastructure separately. |
 
-Server CI also runs `make proto`; generation writes files and needs deliberate ownership review.
-Core/server lint is not a proof of caching safety, wrapping, audit or every build tag.
+Server CI runs `make proto` before `make ci`; generation writes files and needs deliberate ownership review.
+Lint is not a proof of caching safety, wrapping, audit or every build tag.
 Use a compatible toolchain and report skips rather than broadening exclusions.
 Re-check the diff, tests and consumers; stage explicit paths only.
 Do not bypass hooks, amend or push without the required human instruction (R6.6).

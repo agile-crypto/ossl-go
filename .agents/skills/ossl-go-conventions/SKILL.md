@@ -10,15 +10,15 @@ description: "Go bindings to OpenSSL libcrypto used by the Citius server's opens
 Module: `github.com/agile-crypto/ossl-go`. Public package: `ossl`.
 It is a libcrypto adapter, not the Citius provider, orchestrator or policy engine.
 The server adapter is `citius-server/internal/provider/openssl/`.
-Snapshot: GitHub `main`, HEAD and tag `v0.1.0` are all `279f497` (`279f497c3697e86cbac110b00e19fca67cc71512`).
-This skill describes that clean tree. Code wins over `citius-server/docs/CGO_WRAPPER_PLAN.md` and the provider plan.
+This skill describes the default branch. Releases are git tags; the version the server builds against is pinned in `citius-server/go.mod`.
+Code wins over the older server design plans for the cgo wrapper and the openssl provider; those plans are not in any repository.
 Rules reuse `citius-plans/GOLDEN_RULES.md` IDs where they mean the same thing.
 
 ## Layout
 
 | Path in ossl-go | Owns | May depend on |
 |---|---|---|
-| `go.mod` | Module and Go floor, `1.25.7` | No external Go modules are required |
+| `go.mod` | Module and Go floor | No external Go modules are required |
 | `ossl/names.go`, `doc.go`, `errors_common.go` | Shared named strings, contract, errors | Go standard library; no cgo |
 | `ossl/ossl.go`, `libctx.go`, `provider.go`, `fips.go` | Linking, library contexts, provider references, activation | libcrypto, stdlib, package-private helpers |
 | `ossl/capability.go`, `enumerate.go` | Combination checks, real trials, usable-algorithm lists | Same package, libcrypto, stdlib |
@@ -59,12 +59,13 @@ Direct Go buffers are borrowed for synchronous C calls; parameter referents are 
 Run from the ossl-go root on a prepared OpenSSL installation:
 
 ```sh
-OPENSSL_PREFIX=/opt/openssl3.5.2 ./scripts/ci.sh    # what GitHub CI runs
+OPENSSL_PREFIX=/path/to/openssl ./scripts/ci.sh    # what GitHub CI runs
 ./scripts/ci.sh --preflight-only                    # report the environment only
-make ci OPENSSL_PREFIX=/opt/openssl3.5.2            # same targets, minus build and preflight
+make ci OPENSSL_PREFIX=/path/to/openssl             # same targets, minus build and preflight
 ```
 
-The script checks the prefix, `libcrypto.pc` (3.5+), Go and `CGO_ENABLED`.
+CI's prefix and OpenSSL release are set in `ossl-go/.github/workflows/ci.yml` (`env`).
+The script checks the prefix, the `libcrypto.pc` version against the floor in `ossl-go/README.md` (§ Requirements), Go and `CGO_ENABLED`.
 Then it runs `make fmt-check vet build test-race cgocheck2 nocgo api-parity` and stops at the first failure.
 It warns when the FIPS module or PKCS#11 provider/SoftHSM is absent; those tests then skip.
 Plain `make` only prints help. `make test` runs the tests without `-race`.
@@ -73,7 +74,7 @@ Go, a C compiler and pkg-config must be on PATH.
 
 For read-only checks, use a disposable source copy including fixtures.
 Do not run `make fmt`, `go mod tidy`, code generation or cleanup as read-only checks.
-The exact commands, CI versions and observed failures are in [checks](./references/checks.md).
+The exact commands, where CI pins its versions, and observed failures are in [checks](./references/checks.md).
 
 ## Most important rules
 
@@ -82,7 +83,7 @@ The exact commands, CI versions and observed failures are in [checks](./referenc
 - **OSSL-3**: C may not retain unpinned Go memory; parameter referents must be C-owned.
 - **OSSL-4**: Clear and drain the OpenSSL queue; do not assume separate cgo calls stay on one thread.
 - **OSSL-5**: Keep cgo and non-cgo exports and signatures in parity.
-- **OSSL-6**: Build against OpenSSL 3.5+ and keep headers, runtime library and CLI consistent.
+- **OSSL-6**: Build against the OpenSSL floor in the README and keep headers, runtime library and CLI consistent.
 - **OSSL-7**: Configure contexts before sharing; keep contexts/providers alive until dependent work ends.
 - **OSSL-8**: Activate FIPS with a valid config through `NewFIPSContext`/`EnableFIPS`, then verify restriction.
 - **OSSL-9**: Use `SealErr` on fallible request paths; check `Hash.Err`/`MAC.Err` before trusting `Sum`.

@@ -39,12 +39,12 @@ People and agents working here use these skills, kept in `.agents/skills/`. The 
 installs and updates them from the project's catalog by pull request; change them there, not in this repo.
 
 - `add-algorithm`: Steps to add a cryptographic algorithm to Citius behind a template, with provider support, properties, tests and docs. Use when a card asks for a new algorithm or parameter set.
-- `agilecrypto-contracts`: Use before planning, changing or reviewing a Citius interface across repositories: public/provider/storage protobuf compatibility, generated bindings, SDK and C ABI consumers, gRPC errors, conformance
-- `citius-boundary-pattern`: Use before planning, changing or reviewing Citius Go architecture: Boundary-inspired repositories, domain wrappers, functional options, errors, factories and thin handlers. Distinguish implemented pat
-- `citius-go-conventions`: Use before changing or reviewing handwritten Go across citius-core, citius-server, citius-go-sdk and ossl-go: context, errors, slog, naming, tests, concurrency, generics, formatting and module boundar
-- `code-graph`: Use before grepping or reading many files in a repo: build or refresh the repo's graphify knowledge graph and ask it where something is defined, who calls it, what a change affects and how a flow runs
-- `factory-knowledge`: Use at the start of every card and whenever you are unsure what a project wants: where the project's design goals, each repo's facts and rules, the card's own history and your notes live, which one wi
-- `ossl-go-conventions`: Go bindings to OpenSSL libcrypto used by the Citius server's openssl provider. Use before changing, reviewing or planning ossl-go: cgo ownership, EVP lifetimes, FIPS contexts, API compatibility, build
+- `agilecrypto-contracts`: Use before planning, changing or reviewing a Citius interface that crosses repositories: public, provider or storage protobufs, generated bindings, SDK and C consumers, gRPC error mapping and golden rules R1–R6.
+- `citius-boundary-pattern`: Use before planning, changing or reviewing Citius Go architecture: Boundary-inspired repositories, domain wrappers, functional options, errors, factories and thin handlers. Distinguish implemented patterns, documented differences and unexplained deviations.
+- `citius-go-conventions`: Use before changing or reviewing handwritten Go across citius-core, citius-server, citius-go-sdk and ossl-go: context, errors, slog, naming, tests, concurrency, generics, formatting and module boundaries. Says where each rule is enforced and which low-level exceptions are deliberate.
+- `code-graph`: Use before grepping or reading many files in a repo: build or refresh the repo's graphify knowledge graph and ask it where something is defined, who calls it, what a change affects and how a flow runs; then read only what it points to.
+- `factory-knowledge`: Use at the start of every card and whenever you are unsure what a project wants: where the project's design goals, each repo's facts and rules, the card's own history and your notes live, which one wins, and how to change what agents know (by pull request, never by memory).
+- `ossl-go-conventions`: Go bindings to OpenSSL libcrypto used by the Citius server's openssl provider. Use before changing, reviewing or planning ossl-go: cgo ownership, EVP lifetimes, FIPS contexts, API compatibility, build checks and security.
 
 ## Rules
 
@@ -63,7 +63,7 @@ Applies to `github.com/agile-crypto/ossl-go/ossl`. Full evidence and known gaps:
 | OSSL-3 | Parameter names/values must be C-owned. Borrow Go buffers only across synchronous C calls; C must not retain unpinned Go memory. | CI (cgocheck2); review |
 | OSSL-4 | Clear stale OpenSSL errors and drain the full queue on interpreted failures. Review thread affinity; separate cgo calls are not an atomic queue transaction. | test (partial); review |
 | OSSL-5 | Every public API change must preserve the handwritten !cgo mirror; unavailable crypto returns ErrUnavailable on error-returning paths. | CI (nocgo, api-parity); test |
-| OSSL-6 | Require OpenSSL 3.5+ and Go 1.25.7+. Match pkg-config headers/libs to the runtime loader using rpath; call CheckVersion at initialization. | CI (preflight); review |
+| OSSL-6 | Require the OpenSSL floor in README § Requirements (checked by preflight) and the Go floor in go.mod. Match pkg-config headers/libs to the runtime loader using rpath; call CheckVersion at initialization. | CI (preflight); review |
 | OSSL-7 | Fix provider/property configuration before sharing a Context. Close children before providers/context; never race Context/Key Close against operations. | review; test (partial) |
 | OSSL-8 | Load a valid FIPS activation config before the FIPS provider; use NewFIPSContext/EnableFIPS and verify restriction. A provider name or FIPSEnabled is not certification evidence. | test (optional); review |
 | OSSL-9 | Use SealErr for fallible provider work. Check Hash.Err/MAC.Err after Sum; use SumXOF for extendable output. Preserve cipher.AEAD Seal's documented panic contract only. | test; review |
@@ -89,20 +89,20 @@ Evidence and exceptions: `.agents/skills/citius-boundary-pattern/references/patt
 
 | ID | Rule | Enforced |
 |---|---|---|
-| R1.1–R1.3 | Core never imports server/Vault/OpenSSL/Zitadel adapters; preserve vocabulary/error leaves and sibling isolation. | lint (core depguard) |
+| R1.1–R1.3 | Core never imports server/Vault/OpenSSL/Zitadel adapters; preserve vocabulary/error leaves and sibling isolation. | lint (core depguard: leaves, siblings); adapters: review |
 | R1.4 | Put cross-context use cases in core `service/`; composition in server wiring. | review |
-| R1.5 | Handlers use narrow per-request factories, not storage/providers; never cache returned request objects. | lint (server depguard); caching: review |
+| R1.5 | Handlers use narrow per-request factories, not storage/providers; never cache returned request objects. | review |
 | R1.8 | Depend on the narrowest port. Read-only repositories can still expose key material. | review |
 | R1.9 | New remotable ports use ctx, errors, explicit semantics and pagination, not functional options; raw key write repositories stay local. | review |
 | R6.2 | Resolve functional-option defaults in their owning domain; pass ctx first in request APIs. | review |
 | R1.6/R5.1 | Core owns proto/domain mappings; key-management responses contain metadata/public halves, and returned catalogue messages are cloned. | review |
-| R2.1–R2.4 | Core/server services use domain errors with op and one gRPC mapper; entity validators may return ordinary errors for wrapping. | lint (partial); review |
+| R2.1–R2.4 | Core/server services use domain errors with op and one gRPC mapper; entity validators may return ordinary errors for wrapping. | lint (forbidigo `fmt.Errorf`, partial); review |
 | R2.5–R2.6 | A1 exposes only outer domain message; A2 logs direct unexpected errors and returns Internal `internal error`. Never expose inner causes. | review |
 | R3.1–R3.4 | Authorize before protected access; reject unsupported fields; service re-validates; required dependencies and auth callbacks are nonnil. | review |
 | BP-1 | Prove aggregate atomicity, shared locks, concurrent safety and compensation; local locking is not crash/remote transaction safety. | test; review |
 | BP-2 | Prove actual wrapping before claiming encrypted persistence. Tag comments and ciphertext fields alone provide no encryption. | review |
 | BP-3 | Deferred event/scheduler/oplog/Vault-plugin designs are not implemented capabilities; gate them before exposure. | review |
-| R2.8/R4.1–R4.6 | Do not ship panic stubs; use scenario table tests, exact errors, negative controls, real wiring and independent crypto vectors. | lint (core/server panic); test; review |
+| R2.8/R4.1–R4.6 | Do not ship panic stubs; use scenario table tests, exact errors, negative controls, real wiring and independent crypto vectors. | lint (os.Exit/log.Fatal, deep-exit; bare panic: review); test; review |
 | R1.10/R6.6 | Keep generation ownership: commit canonical generated repos/core store, not incidental build output or graphify; explicit staging, no bypass/amend, push only when asked. | hook (core/server); review |
 
 More rules: `.agents/skills/add-algorithm/RULES.md`, `.agents/skills/agilecrypto-contracts/RULES.md`, `.agents/skills/citius-go-conventions/RULES.md`.

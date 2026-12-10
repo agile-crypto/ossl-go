@@ -11,7 +11,7 @@ Applies to `github.com/agile-crypto/ossl-go/ossl`. Full evidence and known gaps:
 | OSSL-3 | Parameter names/values must be C-owned. Borrow Go buffers only across synchronous C calls; C must not retain unpinned Go memory. | CI (cgocheck2); review |
 | OSSL-4 | Clear stale OpenSSL errors and drain the full queue on interpreted failures. Review thread affinity; separate cgo calls are not an atomic queue transaction. | test (partial); review |
 | OSSL-5 | Every public API change must preserve the handwritten !cgo mirror; unavailable crypto returns ErrUnavailable on error-returning paths. | CI (nocgo, api-parity); test |
-| OSSL-6 | Require OpenSSL 3.5+ and Go 1.25.7+. Match pkg-config headers/libs to the runtime loader using rpath; call CheckVersion at initialization. | CI (preflight); review |
+| OSSL-6 | Require the OpenSSL floor in README § Requirements (checked by preflight) and the Go floor in go.mod. Match pkg-config headers/libs to the runtime loader using rpath; call CheckVersion at initialization. | CI (preflight); review |
 | OSSL-7 | Fix provider/property configuration before sharing a Context. Close children before providers/context; never race Context/Key Close against operations. | review; test (partial) |
 | OSSL-8 | Load a valid FIPS activation config before the FIPS provider; use NewFIPSContext/EnableFIPS and verify restriction. A provider name or FIPSEnabled is not certification evidence. | test (optional); review |
 | OSSL-9 | Use SealErr for fallible provider work. Check Hash.Err/MAC.Err after Sum; use SumXOF for extendable output. Preserve cipher.AEAD Seal's documented panic contract only. | test; review |

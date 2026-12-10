@@ -1,6 +1,6 @@
 ---
 name: citius-go-conventions
-description: "Use before changing or reviewing handwritten Go across citius-core, citius-server, citius-go-sdk and ossl-go: context, errors, slog, naming, tests, concurrency, generics, formatting and module boundaries. Includes exact enforcement scopes and deliberate low-level exceptions."
+description: "Use before changing or reviewing handwritten Go across citius-core, citius-server, citius-go-sdk and ossl-go: context, errors, slog, naming, tests, concurrency, generics, formatting and module boundaries. Says where each rule is enforced and which low-level exceptions are deliberate."
 ---
 # Cross-repo Go conventions
 
@@ -14,20 +14,20 @@ Generated Go is governed by `agilecrypto-contracts`, not handwritten-style edits
 |---|---|---|
 | Core root and `errors/` | Shared vocabulary; domain errors. | Explicit depguard leaf allowlists. |
 | Core domain packages | Entities, ports, options, validators. | No sibling-context imports. |
-| Core `service/` | Cross-domain use cases. | Core ports; no server/Vault/ossl/Zitadel adapter. |
+| Core `service/`, `service/key/`, `service/crypto/` | Cross-domain use cases. | Core ports; no server/Vault/ossl/Zitadel adapter. |
 | Server handlers | Transport, authorization, request/response plumbing. | Narrow factories; no direct storage/provider implementation. |
 | Server wiring/adapters; `vault-storage/` module | Composition and implementation. | Core plus backend libraries; nested module needs its own checks. |
-| SDK `client/` | Remote client API and local error model. | API/core contracts; no server in main SDK module. |
-| SDK `embedded/` | Opt-in direct handler clients, separate module. | Server embed package and main SDK. |
+| Server `embed/` | In-process embedded mode over the server wiring. | Server wiring. |
+| SDK `client/` | Remote client API and local error model. | `citius-api-go` only; never the server. |
 | `ossl-go/ossl/` | OpenSSL/cgo ownership and low-level errors. | OpenSSL and standard library; explicit Close/Unload. |
 
-Directory names are not module paths: SDK is `github.com/agile-crypto/go-sdk`.
+Directory names are not module paths: read each go.mod (vault-storage is `github.com/agile-crypto/vault-storage`).
 The server's go.work includes root and vault-storage, not every sibling repo or setup-auth module.
 See [rules and topology](references/rules.md) before changing go.mod/go.work/replace.
 
 ## Before you change code
 
-1. Identify the module and package; read its go.mod, Makefile and effective lint config.
+1. Identify the module and package; read its go.mod, Makefile (if any), CI workflow and lint config.
 2. Navigate with the existing graph, then confirm definitions and callers in source.
 3. Preserve core leaves, sibling isolation and thin handlers (R1.1–R1.5).
 4. Determine the package's error model: domain, SDK, or OpenSSL; do not equate numeric codes.
@@ -51,27 +51,24 @@ See [rules and topology](references/rules.md) before changing go.mod/go.work/rep
 10. **GO-1:** Use constrained generics for real reusable behavior, as in cache/intersection/timeout helpers; avoid needless abstraction.
 11. **GO-2:** Prefer synchronous APIs; goroutines have an owner and shutdown path. Protect all mutations, including LRU reads.
 12. **GO-3:** Close/Unload C handles explicitly and obey documented concurrency; no finalizer safety net.
-13. **GO-4:** Format handwritten Go with gofmt/goimports; configured formatters are not an automatic formatting gate in every repo.
+13. **GO-4:** Format handwritten Go with gofmt/goimports; core/server/SDK lint reports unformatted files, ossl-go uses `make fmt-check`.
 14. **GO-5:** Check every affected module separately; local replace/go.work can mask release-time dependencies.
 15. **R6.1/R6.6:** Explain why in comments; no process IDs in code; explicit staging, no bypass/amend, push only when asked.
 
 ## Before you commit
 
-These are real repo targets. Run them only with an appropriate toolchain and normal change authorization.
-Full gate results remain unconfirmed; some generate/build/test steps write files.
+Gates differ per repo and change over time: check `make help` and the CI workflow on main first.
+Run them only with an appropriate toolchain; some generate/build/test steps write files.
 
 | Repo | Local gate and scope | Evidence |
 |---|---|---|
-| Core | `make ci BASE=origin/main`: hooks, lint and race tests. | `citius-core/Makefile:51`/`:88`; CI `:43`. |
-| Server | `make ci BASE=origin/main`: lint, races, smoke; includes vault-storage and separate setup-auth tests. | `citius-server/Makefile:83`/`:148`/`:150`/`:161`. |
-| SDK | `make ci`: client lint and race tests only. | `citius-go-sdk/Makefile:62`/`:34`/`:50`. |
-| OpenSSL wrapper | `./scripts/ci.sh`: format, vet, build, race, cgocheck2, non-cgo and API parity. | `ossl-go/scripts/ci.sh:113`/`:119`. |
+| Core | No Makefile or hooks: run the CI steps (build, vet, race tests, golangci-lint). | `citius-core/.github/workflows/ci.yml`. |
+| Server | `make ci`: lint (Go, proto), race tests incl. vault-storage and setup-auth, smoke. `make hooks` installs a pre-push hook running it. | `citius-server/Makefile` (targets `ci`, `test-race`, `smoke`, `hooks`); `citius-server/.github/workflows/ci.yml`. |
+| SDK | No `ci` target: lint and race-test `./client/...` as CI does. | `citius-go-sdk/.github/workflows/merge-gate.yml`; `citius-go-sdk/Makefile`. |
+| OpenSSL wrapper | `./scripts/ci.sh`: format, vet, build, race, cgocheck2, non-cgo and API parity. | `ossl-go/scripts/ci.sh`. |
 
-Core/server CI pins golangci-lint v2.14.0, not a single universal config for all Go repos.
-Both enable exactly 15 linters: cyclop, depguard, errcheck, errorlint, exhaustive,
-forbidigo, gocognit, gosec, govet, ineffassign, misspell, nilerr, revive, staticcheck, unused.
-gofmt/goimports are formatters, not two extra linters.
-SDK has a lint target but no repo-local config/hosted workflow was found; OpenSSL uses its own script.
+Each repo pins its own golangci-lint version in the CI workflow above; do not assume one version or one config for all Go repos.
+Read the enabled linters in each `.golangci.yml`; gofmt/goimports are configured formatters, not linters. ossl-go has no golangci config.
 Review generated/test/build-tag exclusions and missing modules before describing a gate as complete.
 Do not run format-write, tidy or generation as a supposedly read-only check.
 
@@ -88,6 +85,6 @@ Do not run format-write, tidy or generation as a supposedly read-only check.
 
 ## References
 
-- [Full rules, exact linters, commands, exceptions and findings](references/rules.md).
+- [Full rules, lint config pointers, commands, exceptions and findings](references/rules.md).
 - [Compact AGENTS rules](RULES.md).
 - Use `citius-boundary-pattern` for architecture and `citius-security-review` for sensitive changes.
